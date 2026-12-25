@@ -95,12 +95,22 @@ class TestWhoopApiClient(unittest.TestCase):
 
     def test_select_latest_scored_skips_pending(self) -> None:
         records = [
-            {"cycle_id": 2, "score_state": "PENDING_SCORE"},
-            {"cycle_id": 1, "score_state": "SCORED", "score": {"recovery_score": 82}},
+            {"cycle_id": 2, "created_at": "2026-12-25T07:00:00Z", "score_state": "PENDING_SCORE"},
+            {"cycle_id": 1, "created_at": "2026-12-24T07:00:00Z", "score_state": "SCORED", "score": {"recovery_score": 82}},
         ]
         selected = api.select_latest_scored(records)
         assert selected is not None
         self.assertEqual(selected["cycle_id"], 1)
+
+    def test_select_latest_scored_sorts_oldest_first_input(self) -> None:
+        records = [
+            {"cycle_id": 1, "created_at": "2026-10-01T07:00:00Z", "score_state": "SCORED", "score": {"recovery_score": 68}},
+            {"cycle_id": 2, "created_at": "2026-12-25T07:00:00Z", "score_state": "SCORED", "score": {"recovery_score": 49}},
+        ]
+        selected = api.select_latest_scored(records)
+        assert selected is not None
+        self.assertEqual(selected["cycle_id"], 2)
+        self.assertEqual(selected["score"]["recovery_score"], 49)
 
     def test_get_snapshot_fetches_all_v2_endpoints(self) -> None:
         session = _FakeOAuthSession(

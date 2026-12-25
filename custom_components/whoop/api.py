@@ -69,14 +69,26 @@ async def async_fetch_profile_with_token(
         raise WhoopApiError(f"Connection error fetching WHOOP profile: {err}") from err
 
 
+def _record_sort_key(record: dict[str, Any]) -> str:
+    """Return an ISO-8601 timestamp key for sorting WHOOP records newest-first."""
+    return str(
+        record.get("end")
+        or record.get("created_at")
+        or record.get("start")
+        or record.get("updated_at")
+        or ""
+    )
+
+
 def select_latest_scored(records: list[dict[str, Any]]) -> dict[str, Any] | None:
     """Return the most recent SCORED record, falling back to the newest record."""
     if not records:
         return None
-    for record in records:
+    ordered = sorted(records, key=_record_sort_key, reverse=True)
+    for record in ordered:
         if record.get("score_state") == SCORE_STATE_SCORED and record.get("score"):
             return record
-    return records[0]
+    return ordered[0]
 
 
 def select_latest_sleep(
