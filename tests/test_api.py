@@ -167,6 +167,31 @@ class TestWhoopApiClient(unittest.TestCase):
         with self.assertRaises(api.WhoopAuthError):
             asyncio.run(client.async_get_profile())
 
+    def test_paginated_sleeps_follows_next_token(self) -> None:
+        class _PagedSession:
+            def __init__(self) -> None:
+                self.tokens: list[str | None] = []
+
+            async def async_request(self, method: str, url: str, **kwargs):
+                params = kwargs.get("params") or {}
+                token = params.get("nextToken")
+                self.tokens.append(token)
+                if token is None:
+                    return _FakeResponse(
+                        200,
+                        {"records": [{"id": "s1"}, {"id": "s2"}], "next_token": "page2"},
+                    )
+                return _FakeResponse(
+                    200,
+                    {"records": [{"id": "s3"}], "next_token": None},
+                )
+
+        paged = _PagedSession()
+        client = api.WhoopApiClient(paged)
+        sleeps = asyncio.run(client.async_get_sleeps(limit=25, max_records=10))
+        self.assertEqual([s["id"] for s in sleeps], ["s1", "s2", "s3"])
+        self.assertEqual(paged.tokens, [None, "page2"])
+
 
 if __name__ == "__main__":
     unittest.main()

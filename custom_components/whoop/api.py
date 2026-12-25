@@ -118,32 +118,88 @@ class WhoopApiClient:
         """GET /developer/v2/user/profile/basic."""
         return await self._get("/user/profile/basic")
 
-    async def async_get_recoveries(self, limit: int = 10) -> list[dict[str, Any]]:
-        """GET /developer/v2/recovery."""
-        data = await self._get("/recovery", params={"limit": limit})
-        return list(data.get("records") or [])
+    async def async_get_recoveries(
+        self,
+        limit: int = 10,
+        *,
+        start: str | None = None,
+        max_records: int | None = None,
+    ) -> list[dict[str, Any]]:
+        """GET /developer/v2/recovery (supports cursor pagination when max_records is set)."""
+        return await self._get_paginated(
+            "/recovery", limit=limit, start=start, max_records=max_records
+        )
 
-    async def async_get_sleeps(self, limit: int = 10) -> list[dict[str, Any]]:
-        """GET /developer/v2/activity/sleep."""
-        data = await self._get("/activity/sleep", params={"limit": limit})
-        return list(data.get("records") or [])
+    async def async_get_sleeps(
+        self,
+        limit: int = 10,
+        *,
+        start: str | None = None,
+        max_records: int | None = None,
+    ) -> list[dict[str, Any]]:
+        """GET /developer/v2/activity/sleep (supports cursor pagination when max_records is set)."""
+        return await self._get_paginated(
+            "/activity/sleep", limit=limit, start=start, max_records=max_records
+        )
 
     async def async_get_cycles(self, limit: int = 10) -> list[dict[str, Any]]:
         """GET /developer/v2/cycle."""
         data = await self._get("/cycle", params={"limit": limit})
         return list(data.get("records") or [])
 
+    async def _get_paginated(
+        self,
+        path: str,
+        *,
+        limit: int = 10,
+        start: str | None = None,
+        max_records: int | None = None,
+    ) -> list[dict[str, Any]]:
+        """Fetch one or multiple pages from a WHOOP v2 collection endpoint."""
+        page_limit = min(max(1, limit), 25)
+        target_max = max_records if max_records is not None else page_limit
+        records: list[dict[str, Any]] = []
+        next_token: str | None = None
+        max_pages = 20  # Safety cap
+
+        for _ in range(max_pages):
+            params: dict[str, Any] = {"limit": page_limit}
+            if start:
+                params["start"] = start
+            if next_token:
+                params["nextToken"] = next_token
+
+            data = await self._get(path, params=params)
+            batch = list(data.get("records") or [])
+            records.extend(batch)
+
+            next_token = data.get("next_token")
+            if not next_token or len(records) >= target_max or not batch:
+                break
+
+        return records[:target_max]
+
     async def async_get_snapshot(
         self,
         *,
         limit: int = 10,
         include_naps: bool = False,
+        history_start: str | None = None,
+        history_max_records: int | None = None,
     ) -> WhoopSnapshot:
         """Fetch profile, recovery, sleep, and cycle data in one batch."""
         profile = await self.async_get_profile()
-        recoveries = await self.async_get_recoveries(limit=limit)
-        sleeps = await self.async_get_sleeps(limit=limit)
-        cycles = await self.async_get_cycles(limit=limit)
+        recoveries = await self.async_get_recoveries(
+            limit=25 if history_max_records else limit,
+            start=history_start,
+            max_records=history_max_records,
+        )
+        sleeps = await self.async_get_sleeps(
+            limit=25 if history_max_records else limit,
+            start=history_start,
+            max_records=history_max_records,
+        )
+        cycles = await self.async_get_cycles(limit=min(limit, 10))
 
         return WhoopSnapshot(
             profile=profile,

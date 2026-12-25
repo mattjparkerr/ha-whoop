@@ -16,7 +16,7 @@ from homeassistant.util import dt as dt_util
 
 from .api import WhoopApiClient, WhoopApiError, WhoopAuthError, WhoopSnapshot
 from .const import (
-    BACKFILL_LIMIT,
+    BACKFILL_DAYS,
     CONF_INCLUDE_NAPS,
     CONF_SCAN_INTERVAL,
     CONF_TEMP_ENTITY_ID,
@@ -30,7 +30,9 @@ from .const import (
 from .correlation import (
     CorrelationSummary,
     NightlyRecord,
+    TempWindowStats,
     analyze_correlations,
+    compute_hourly_statistics_temp_stats,
     compute_time_weighted_temp_stats,
 )
 
@@ -77,6 +79,7 @@ class WhoopDataUpdateCoordinator(DataUpdateCoordinator[WhoopCoordinatorData]):
         self._history_loaded = False
         self._nightly_records: dict[str, NightlyRecord] = {}
         self._stored_temp_entity_id: str | None = None
+        self._backfilled_days: int = 0
 
     @property
     def temp_entity_id(self) -> str | None:
@@ -95,6 +98,7 @@ class WhoopDataUpdateCoordinator(DataUpdateCoordinator[WhoopCoordinatorData]):
         raw = await self._store.async_load()
         if isinstance(raw, dict):
             self._stored_temp_entity_id = raw.get("temp_entity_id")
+            self._backfilled_days = int(raw.get("backfilled_days", 0))
             for item in raw.get("records", []):
                 try:
                     rec = NightlyRecord.from_dict(item)
@@ -112,6 +116,7 @@ class WhoopDataUpdateCoordinator(DataUpdateCoordinator[WhoopCoordinatorData]):
         await self._store.async_save(
             {
                 "temp_entity_id": self._stored_temp_entity_id,
+                "backfilled_days": self._backfilled_days,
                 "records": [r.to_dict() for r in ordered],
             }
         )
@@ -176,8 +181,59 @@ class WhoopDataUpdateCoordinator(DataUpdateCoordinator[WhoopCoordinatorData]):
 
         return samples, unit
 
+    async def _async_query_temp_stats_for_window(
+        self,
+        entity_id: str,
+        start_dt: datetime,
+        end_dt: datetime,
+    ) -> TempWindowStats | None:
+        """Fetch temp stats from short-term Recorder states, falling back to long-term hourly stats."""
+        samples, unit = await self._async_query_temp_history(entity_id, start_dt, end_dt)
+        stats = compute_time_weighted_temp_stats(samples, start_dt, end_dt, unit=unit)
+        if stats is not None:
+            return stats
+
+        # Fallback to HA long-term hourly statistics (covers 90+ days / full year)
+        try:
+            from homeassistant.components.recorder import get_instance
+            from homeassistant.components.recorder.statistics import (
+                statistics_during_period,
+            )
+            recorder = get_instance(self.hass)
+        except (ImportError, KeyError):
+            return None
+
+        try:
+            stats_map = await recorder.async_add_executor_job(
+                statistics_during_period,
+                self.hass,
+                start_dt,
+                end_dt,
+                [entity_id],
+                "hour",
+                None,
+                {"mean", "min", "max"},
+            )
+        except Exception as err:  # noqa: BLE001
+            _LOGGER.warning(
+                "Failed querying long-term statistics for %s: %s", entity_id, err
+            )
+            return None
+
+        rows = stats_map.get(entity_id, [])
+        if unit is None:
+            current_state = self.hass.states.get(entity_id)
+            if current_state is not None:
+                unit = current_state.attributes.get("unit_of_measurement")
+
+        return compute_hourly_statistics_temp_stats(rows, unit=unit)
+
     async def _async_update_temp_correlations(
-        self, snapshot: WhoopSnapshot, temp_entity_id: str
+        self,
+        snapshot: WhoopSnapshot,
+        temp_entity_id: str,
+        *,
+        mark_backfilled: bool = False,
     ) -> CorrelationSummary:
         """Correlate recent scored main sleeps with Recorder temperature history."""
         await self._async_ensure_history_loaded()
@@ -194,6 +250,7 @@ class WhoopDataUpdateCoordinator(DataUpdateCoordinator[WhoopCoordinatorData]):
                 temp_entity_id,
             )
             self._nightly_records.clear()
+            self._backfilled_days = 0
         self._stored_temp_entity_id = temp_entity_id
 
         # Index recoveries by sleep_id for fast pairing
@@ -233,11 +290,8 @@ class WhoopDataUpdateCoordinator(DataUpdateCoordinator[WhoopCoordinatorData]):
                 changed = True
                 continue
 
-            samples, unit = await self._async_query_temp_history(
+            stats = await self._async_query_temp_stats_for_window(
                 temp_entity_id, start_dt, end_dt
-            )
-            stats = compute_time_weighted_temp_stats(
-                samples, start_dt, end_dt, unit=unit
             )
             if stats is None:
                 continue
@@ -271,6 +325,10 @@ class WhoopDataUpdateCoordinator(DataUpdateCoordinator[WhoopCoordinatorData]):
             )
             changed = True
 
+        if mark_backfilled and self._backfilled_days < BACKFILL_DAYS:
+            self._backfilled_days = BACKFILL_DAYS
+            changed = True
+
         if changed:
             await self._async_save_history()
 
@@ -279,12 +337,29 @@ class WhoopDataUpdateCoordinator(DataUpdateCoordinator[WhoopCoordinatorData]):
     async def _async_update_data(self) -> WhoopCoordinatorData:
         """Fetch latest data from WHOOP API v2 and update correlations."""
         temp_entity_id = self.temp_entity_id
-        limit = BACKFILL_LIMIT if temp_entity_id else 5
+        needs_backfill = False
+
+        if temp_entity_id:
+            await self._async_ensure_history_loaded()
+            sensor_changed = (
+                self._stored_temp_entity_id is not None
+                and self._stored_temp_entity_id != temp_entity_id
+            )
+            needs_backfill = sensor_changed or self._backfilled_days < BACKFILL_DAYS
+
+        history_start: str | None = None
+        history_max_records: int | None = None
+        if needs_backfill:
+            start_dt = dt_util.utcnow() - timedelta(days=BACKFILL_DAYS)
+            history_start = start_dt.strftime("%Y-%m-%dT%H:%M:%S.000Z")
+            history_max_records = BACKFILL_DAYS + 30  # headroom for naps
 
         try:
             snapshot = await self.client.async_get_snapshot(
-                limit=limit,
+                limit=5,
                 include_naps=self.include_naps,
+                history_start=history_start,
+                history_max_records=history_max_records,
             )
         except WhoopAuthError as err:
             raise ConfigEntryAuthFailed(
@@ -296,7 +371,7 @@ class WhoopDataUpdateCoordinator(DataUpdateCoordinator[WhoopCoordinatorData]):
         correlation: CorrelationSummary | None = None
         if temp_entity_id:
             correlation = await self._async_update_temp_correlations(
-                snapshot, temp_entity_id
+                snapshot, temp_entity_id, mark_backfilled=needs_backfill
             )
 
         return WhoopCoordinatorData(

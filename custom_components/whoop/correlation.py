@@ -178,6 +178,42 @@ def compute_time_weighted_temp_stats(
     )
 
 
+def compute_hourly_statistics_temp_stats(
+    rows: list[dict[str, Any]],
+    unit: str | None = None,
+) -> TempWindowStats | None:
+    """Compute avg, min, and max temperature from HA long-term hourly statistics rows."""
+    means: list[float] = []
+    mins: list[float] = []
+    maxs: list[float] = []
+
+    for row in rows:
+        mean_val = _opt_float(row.get("mean"))
+        min_val = _opt_float(row.get("min"))
+        max_val = _opt_float(row.get("max"))
+        if mean_val is not None:
+            means.append(mean_val)
+        if min_val is not None:
+            mins.append(min_val)
+        elif mean_val is not None:
+            mins.append(mean_val)
+        if max_val is not None:
+            maxs.append(max_val)
+        elif mean_val is not None:
+            maxs.append(mean_val)
+
+    if not means:
+        return None
+
+    return TempWindowStats(
+        avg_temp=round(sum(means) / len(means), 2),
+        min_temp=round(min(mins), 2),
+        max_temp=round(max(maxs), 2),
+        sample_count=len(means),
+        unit=unit,
+    )
+
+
 def pearson_correlation(xs: list[float], ys: list[float]) -> float | None:
     """Compute Pearson correlation coefficient r in [-1.0, 1.0]."""
     n = len(xs)

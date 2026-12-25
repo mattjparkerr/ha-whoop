@@ -133,6 +133,21 @@ class TestTemperatureCorrelation(unittest.TestCase):
         restored = corr.NightlyRecord.from_dict(rec.to_dict())
         self.assertEqual(restored, rec)
 
+    def test_hourly_statistics_fallback_stats(self) -> None:
+        rows = [
+            {"mean": 66.0, "min": 65.2, "max": 66.8},
+            {"mean": 67.0, "min": 66.1, "max": 67.9},
+            {"mean": 68.0, "min": 67.4, "max": 68.5},
+        ]
+        stats = corr.compute_hourly_statistics_temp_stats(rows, unit="°F")
+        self.assertIsNotNone(stats)
+        assert stats is not None
+        self.assertEqual(stats.avg_temp, 67.0)
+        self.assertEqual(stats.min_temp, 65.2)
+        self.assertEqual(stats.max_temp, 68.5)
+        self.assertEqual(stats.sample_count, 3)
+        self.assertEqual(stats.unit, "°F")
+
 
 if __name__ == "__main__":
     unittest.main()
