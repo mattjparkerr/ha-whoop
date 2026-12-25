@@ -1,0 +1,64 @@
+{
+  "application_credentials": {
+    "description": "Create an app in the [WHOOP Developer Dashboard]({developer_dashboard_url}), set the Redirect URI to `https://my.home-assistant.io/redirect/oauth`, and paste your Client ID and Client Secret below. See the [WHOOP API docs]({more_info_url}) for details."
+  },
+  "config": {
+    "step": {
+      "pick_implementation": {
+        "title": "Select OAuth2 Application Credentials"
+      },
+      "reauth_confirm": {
+        "title": "Re-authenticate WHOOP",
+        "description": "Your WHOOP session expired. Sign in again to resume syncing Recovery, Sleep, and Strain data."
+      }
+    },
+    "abort": {
+      "already_configured": "This WHOOP account is already configured.",
+      "cannot_connect": "Could not connect to the WHOOP API. Please try again.",
+      "oauth_error": "Received invalid token data from WHOOP.",
+      "wrong_account": "Please sign in with the same WHOOP account that was originally configured.",
+      "reauth_successful": "WHOOP re-authentication succeeded."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "WHOOP Options & Sleep Temperature Correlation",
+        "description": "Optionally pick your bedroom or home temperature sensor to track overnight temperatures during each WHOOP sleep window and calculate correlations with your Recovery and Sleep Performance.",
+        "data": {
+          "temp_entity_id": "Bedroom / Home Temperature Sensor",
+          "scan_interval": "Polling Interval (minutes)",
+          "include_naps": "Include naps in main sleep sensors"
+        }
+      }
+    }
+  },
+  "entity": {
+    "sensor": {
+      "recovery_score": { "name": "Recovery Score" },
+      "hrv_rmssd": { "name": "HRV" },
+      "resting_heart_rate": { "name": "Resting Heart Rate" },
+      "spo2": { "name": "Blood Oxygen (SpO2)" },
+      "skin_temperature": { "name": "Skin Temperature" },
+      "sleep_performance": { "name": "Sleep Performance" },
+      "sleep_efficiency": { "name": "Sleep Efficiency" },
+      "sleep_consistency": { "name": "Sleep Consistency" },
+      "respiratory_rate": { "name": "Respiratory Rate" },
+      "sleep_duration": { "name": "Sleep Duration" },
+      "light_sleep": { "name": "Light Sleep" },
+      "deep_sleep": { "name": "Deep Sleep" },
+      "rem_sleep": { "name": "REM Sleep" },
+      "awake_time": { "name": "Awake Time" },
+      "sleep_needed": { "name": "Sleep Needed" },
+      "sleep_debt": { "name": "Sleep Debt" },
+      "day_strain": { "name": "Day Strain" },
+      "energy_burned": { "name": "Energy Burned" },
+      "cycle_avg_heart_rate": { "name": "Cycle Average Heart Rate" },
+      "cycle_max_heart_rate": { "name": "Cycle Max Heart Rate" },
+      "sleep_environment_avg_temp": { "name": "Overnight Bedroom Temperature" },
+      "temp_recovery_correlation": { "name": "Temp–Recovery Correlation" },
+      "temp_sleep_correlation": { "name": "Temp–Sleep Correlation" },
+      "optimal_sleep_temp": { "name": "Optimal Sleep Temperature" }
+    }
+  }
+}

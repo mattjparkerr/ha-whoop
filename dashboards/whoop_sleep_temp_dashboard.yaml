@@ -1,0 +1,131 @@
+# WHOOP Recovery, Sleep & Home Temperature Correlation Dashboard
+# Paste this into a Home Assistant Dashboard view (Raw Configuration Editor)
+# Replace "whoop_your_name" prefixes with your actual WHOOP entity IDs if needed.
+
+title: WHOOP & Sleep Environment
+views:
+  - title: WHOOP
+    path: whoop
+    icon: mdi:heart-pulse
+    type: sections
+    max_columns: 3
+    sections:
+      - type: grid
+        cards:
+          - type: heading
+            heading: Today's Recovery
+            icon: mdi:heart-pulse
+          - type: gauge
+            entity: sensor.whoop_recovery_score
+            name: Recovery
+            min: 0
+            max: 100
+            severity:
+              red: 0
+              yellow: 34
+              green: 67
+          - type: tile
+            entity: sensor.whoop_hrv
+            name: HRV
+          - type: tile
+            entity: sensor.whoop_resting_heart_rate
+            name: Resting HR
+          - type: tile
+            entity: sensor.whoop_blood_oxygen_spo2
+            name: SpO2
+          - type: tile
+            entity: sensor.whoop_skin_temperature
+            name: Skin Temp
+
+      - type: grid
+        cards:
+          - type: heading
+            heading: Last Night's Sleep
+            icon: mdi:sleep
+          - type: gauge
+            entity: sensor.whoop_sleep_performance
+            name: Sleep Performance
+            min: 0
+            max: 100
+            severity:
+              red: 0
+              yellow: 70
+              green: 85
+          - type: tile
+            entity: sensor.whoop_sleep_duration
+            name: Total Sleep
+          - type: tile
+            entity: sensor.whoop_deep_sleep
+            name: Deep Sleep
+          - type: tile
+            entity: sensor.whoop_rem_sleep
+            name: REM Sleep
+          - type: tile
+            entity: sensor.whoop_sleep_efficiency
+            name: Efficiency
+          - type: tile
+            entity: sensor.whoop_sleep_debt
+            name: Sleep Debt
+
+      - type: grid
+        cards:
+          - type: heading
+            heading: Daily Strain & Cycle
+            icon: mdi:fire
+          - type: gauge
+            entity: sensor.whoop_day_strain
+            name: Day Strain
+            min: 0
+            max: 21
+            severity:
+              green: 0
+              yellow: 10
+              red: 15
+          - type: tile
+            entity: sensor.whoop_energy_burned
+            name: Energy Burned
+          - type: tile
+            entity: sensor.whoop_cycle_average_heart_rate
+            name: Avg HR
+          - type: tile
+            entity: sensor.whoop_cycle_max_heart_rate
+            name: Max HR
+
+      - type: grid
+        column_span: 3
+        cards:
+          - type: heading
+            heading: Home Temperature vs. Sleep & Recovery
+            icon: mdi:home-thermometer
+          - type: tile
+            entity: sensor.whoop_overnight_bedroom_temperature
+            name: Last Night Room Avg
+          - type: tile
+            entity: sensor.whoop_optimal_sleep_temperature
+            name: Optimal Sleep Temp
+          - type: tile
+            entity: sensor.whoop_temp_recovery_correlation
+            name: Temp ↔ Recovery (r)
+          - type: tile
+            entity: sensor.whoop_temp_sleep_correlation
+            name: Temp ↔ Sleep (r)
+          - type: markdown
+            title: Temperature Insights
+            content: >
+              **Recovery Link:** {{ state_attr('sensor.whoop_temp_recovery_correlation', 'interpretation') }}
+              *(Optimal range: {{ state_attr('sensor.whoop_temp_recovery_correlation', 'optimal_temp_range') or 'Collecting...' }})*
+
+              **Sleep Performance Link:** {{ state_attr('sensor.whoop_temp_sleep_correlation', 'interpretation') }}
+              *(Optimal range: {{ state_attr('sensor.whoop_temp_sleep_correlation', 'optimal_temp_range') or 'Collecting...' }})*
+
+              **Nights Analyzed:** {{ state_attr('sensor.whoop_temp_recovery_correlation', 'nights_tracked') or 0 }}
+          - type: history-graph
+            title: 14-Day Recovery, Sleep & Overnight Room Temp
+            hours_to_show: 336
+            entities:
+              - entity: sensor.whoop_recovery_score
+                name: Recovery (%)
+              - entity: sensor.whoop_sleep_performance
+                name: Sleep Performance (%)
+              - entity: sensor.whoop_overnight_bedroom_temperature
+                name: Overnight Bedroom Temp
