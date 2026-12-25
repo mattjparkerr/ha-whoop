@@ -11,7 +11,7 @@ A custom Home Assistant integration for the **WHOOP Developer API v2** using Hom
 - **Home Temperature ↔ Sleep & Recovery Correlation** — Select any Home Assistant temperature sensor (e.g., your bedroom thermostat or room sensor) in the integration options to automatically:
   - Query Home Assistant Recorder for the exact overnight temperature during each WHOOP sleep window (`sleep.start` → `sleep.end`) using a time-weighted average.
   - Backfill up to the last 14 nights immediately on setup.
-  - Track up to 90 nights of paired `(overnight room temp, recovery, sleep performance, HRV)` history.
+  - Track up to 365 nights (1 full year of seasonal data) of paired `(overnight room temp, recovery, sleep performance, HRV)` history.
   - Compute Pearson correlation (`r`), plain-English interpretations, and your **Optimal Sleep Temperature** range.
 
 ---

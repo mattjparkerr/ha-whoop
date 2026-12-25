@@ -129,3 +129,18 @@ views:
                 name: Sleep Performance (%)
               - entity: sensor.whoop_overnight_bedroom_temperature
                 name: Overnight Bedroom Temp
+          - type: statistics-graph
+            title: 1-Year WHOOP & Bedroom Temp Trends
+            days_to_show: 365
+            period: day
+            stat_types:
+              - mean
+            entities:
+              - entity: sensor.whoop_recovery_score
+                name: Recovery (%)
+              - entity: sensor.whoop_sleep_performance
+                name: Sleep Performance (%)
+              - entity: sensor.whoop_hrv
+                name: HRV (ms)
+              - entity: sensor.whoop_overnight_bedroom_temperature
+                name: Overnight Bedroom Temp
